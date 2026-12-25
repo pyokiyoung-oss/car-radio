@@ -29,10 +29,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(0xFF0E1518);
-        getWindow().setNavigationBarColor(0xFF0E1518);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0E1518);
+        bars();   // 지난번 테마 색으로 시작해 깜빡이지 않게 한다
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setTextZoom(100);
@@ -97,9 +95,26 @@ public class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    /** 상태 표시줄과 바탕을 테마 색에 맞춘다. 밝은 테마에서는 위쪽 아이콘을 어둡게 한다. */
+    private void bars() {
+        int c = Color.parseColor(Station.prefs(this).getString("bar", "#0e1518"));
+        lightBars = "1".equals(Station.prefs(this).getString("barLight", "0"));
+        getWindow().setStatusBarColor(c);
+        getWindow().setNavigationBarColor(android.os.Build.VERSION.SDK_INT < 26 && lightBars ? Color.BLACK : c);
+        web.setBackgroundColor(c);
+        systemUi();
+    }
+
+    private boolean lightBars;
+
+    private void systemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(full ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                : lightBars ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* 밝은 내비게이션 바, API 26 */ : 0);
+    }
+
     private void setFull(boolean on) {
         full = on;
-        getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+        systemUi();
         layoutVideo();
     }
 
@@ -208,6 +223,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public int sleepLeft() { return PlayerService.sleepLeft(); }
         @JavascriptInterface public void sleep(int min) {
             startService(new Intent(MainActivity.this, PlayerService.class).setAction(PlayerService.SLEEP).putExtra("min", min));
+        }
+        @JavascriptInterface public void bars(String color, boolean light) {
+            if (!color.matches("#[0-9a-f]{6}")) return;
+            Station.prefs(MainActivity.this).edit().putString("bar", color).putString("barLight", light ? "1" : "0").apply();
+            runOnUiThread(new Runnable() { public void run() { MainActivity.this.bars(); } });
         }
         @JavascriptInterface public void cmd(String c) { send(c, null); }
         @JavascriptInterface public void youtube(final String url) { runOnUiThread(new Runnable() { public void run() { openYoutube(url); } }); }

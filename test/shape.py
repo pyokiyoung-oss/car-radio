@@ -5,7 +5,7 @@ with sync_playwright() as p:
         pg=b.new_page(viewport={'width':w,'height':h},device_scale_factor=1.5); er=[]; pg.on('pageerror',lambda e:er.append(str(e))); pg.add_init_script(mock); pg.goto('file://'+__import__('os').getcwd()+'/assets/index.html')
         pg.evaluate('want()'); pg.wait_for_timeout(100); btn='.top .sg' if w/h>1.4 else '.small .sg'
         for k in ['wave','line','classic','tuner']:
-            pg.click(btn); pg.click('#shname'); pg.click(f'[data-k={k}]'); assert pg.evaluate('Native.P.dial')==k
+            pg.click(btn); pg.click('#dcname'); pg.click('[data-t=dial]'); pg.click(f'#dgrid [data-k={k}]'); assert pg.evaluate('Native.P.dial')==k
             if k=='wave': fit=pg.evaluate("[...document.querySelectorAll('.sh')].every(e=>e.getBoundingClientRect().bottom<=innerHeight&&e.scrollHeight<=e.clientHeight+1)"); pg.screenshot(path=f'out/shapes{w}x{h}.png')
             assert pg.evaluate('closePanel()')
             pg.evaluate("Native._c='kbs1';onState()"); pg.wait_for_timeout(750); assert abs(pg.evaluate('D.f')-97.3)<.01

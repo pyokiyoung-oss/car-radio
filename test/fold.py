@@ -13,8 +13,8 @@ with sync_playwright() as p:
         pg.evaluate("Native._st=Native._sl=5400;onState()"); pg.wait_for_timeout(1200); pg.screenshot(path=f'out/f{w}x{h}{z}.png')
         extra=''
         if z=='big':
-            for pn in ('guide','settings','regions','sleep','shapes'):
-                pg.evaluate("n=>{closePanel();if(n=='guide'){openG=Native._c;guide()}if(n=='sleep')sleeps();document.getElementById(n).className='panel show';if(n=='shapes')shapes()}",pn)
+            for pn in ('guide','settings','regions','sleep','deco'):
+                pg.evaluate("n=>{closePanel();if(n=='guide'){openG=Native._c;guide()}if(n=='sleep')sleeps();document.getElementById(n).className='panel show';if(n=='deco')deco()}",pn)
                 x=pg.evaluate("n=>[...document.querySelectorAll('#'+n+' button')].filter(e=>{let r=e.getBoundingClientRect();return r.bottom>innerHeight||r.right>innerWidth||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent)",pn)
                 if x: extra+=pn+str(x)
                 pg.screenshot(path=f'out/f{w}{pn}.png')
