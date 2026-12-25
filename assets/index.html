@@ -217,7 +217,7 @@ button{font:inherit;color:inherit;border:0;background:none}
 @media (min-aspect-ratio:7/5){.str{position:absolute;right:0;top:0;max-width:36%;display:flex;flex-direction:column;align-items:flex-end}.str .st{position:static;max-width:100%}.str .slm.on{display:flex;font-size:min(5vh,2.7vw);padding:1.4vh 0}}
 @media (max-aspect-ratio:7/5){.str{display:flex;align-items:center;min-width:0}.str .st{min-width:0;white-space:nowrap}.str .slm.on{display:flex;font-size:min(3.2vh,4.6vw);margin-left:.6em;flex:none}}
 @media (max-aspect-ratio:7/10){.str .slm.on{font-size:4.8vw}}
-/* 펼친 폴드·태블릿 */
+/* 정사각형에 가까운 넓은 화면 */
 .roomy .app,.big.roomy .app{grid-template-rows:42% 58%}
 .roomy .now{padding:2vh 3vw 1vh}
 .roomy .freq{font-size:min(10vh,13vw)}.roomy .name{font-size:min(4.8vh,5.6vw)}.roomy .st{font-size:min(3vh,3.6vw)}
@@ -233,6 +233,24 @@ button{font:inherit;color:inherit;border:0;background:none}
 .big.roomy .grid{grid-auto-rows:19.4vh}.big.roomy .tile .o{font-size:min(2.7vh,3.2vw)}.big.roomy .tile .n{font-size:min(4.3vh,5vw)}.big.roomy .tile .f{font-size:min(3.7vh,4.3vw)}.big.roomy.pn .tile .p{font-size:min(3.1vh,3.6vw)}.big.roomy .tile .s{font-size:min(3.4vh,4vw)}
 .roomy.video .grid,.big.roomy.video .grid{height:auto}
 .roomy .gi{font-size:min(3.6vh,4vw)}.roomy .ph,.roomy #guide .ph span{font-size:min(4.6vh,5vw)}.roomy .ph button{font-size:min(3.6vh,4vw)}
+/* 버튼 경계: 밝은 곳에서도 보이게 */
+.btns button,.ctl button,.tile,#pg,.vr button,.panel .opt,.ph button{box-shadow:inset 0 0 0 1.5px #62787e}
+.ctl .main,.tile.sel,.panel .opt.on,.vr .off,#slbtn.act{box-shadow:none}
+.foot{display:none}
+@media (max-aspect-ratio:7/5){
+ body:not(.roomy) .app,body.big:not(.roomy) .app{grid-template-rows:41% 59%}
+ body:not(.roomy) .grid,body.big:not(.roomy) .grid{height:58vh}
+ body:not(.roomy) .dial{height:9.4vh}
+ .foot{display:block;font-size:min(3.4vh,4.4vw);color:#a9b8b8;margin-top:2vh}
+}
+@media (max-aspect-ratio:7/10){
+ body:not(.roomy) .app,body.big:not(.roomy) .app{grid-template-rows:auto 1fr}
+ body:not(.roomy) .grid,body.big:not(.roomy) .grid{height:auto}
+ body:not(.roomy) .dial{height:24vw}
+ .st{font-size:5.2vw;height:7.2vw;line-height:7.2vw}#pg{font-size:5.4vw}#vb{font-size:5.2vw}.vr button{font-size:4.8vw}
+ .big.pn .tile .p{font-size:5.2vw}.big.pn .grid{grid-auto-rows:28vw}
+ .foot{font-size:4.8vw}
+}
 </style></head><body>
 <div class="app">
  <section class="now">
@@ -258,7 +276,7 @@ button{font:inherit;color:inherit;border:0;background:none}
 <div class="panel" id="settings"><div class="ph"><span>설정 <span class="hint">채널을 길게 누르면 순서 변경</span></span><button id="slbtn"></button><button class="cl">닫기</button></div>
  <div class="lab">내비 안내 중 라디오 소리</div><div class="row" id="duck"></div>
  <div class="two2"><div><div class="lab gap">채널 버튼 크기</div><div class="row" id="size"></div></div><div><div class="lab gap">주파수 모양</div><div class="row one"><button class="opt" id="shname"></button></div></div></div>
- <div class="two2"><div><div class="lab gap">켜면 바로 재생</div><div class="row" id="autoplay"></div></div><div><div class="lab gap">프로그램 이름</div><div class="row" id="names"></div></div></div></div>
+ <div class="two2"><div><div class="lab gap">켜면 바로 재생</div><div class="row" id="autoplay"></div></div><div><div class="lab gap">프로그램 이름</div><div class="row" id="names"></div></div></div><div class="foot">채널을 길게 누르면 순서를 바꿀 수 있어요</div></div>
 <div class="panel" id="guide"><div class="ph"><span id="gt"></span><button id="gw">방송사 편성표</button><button class="cl">닫기</button></div><div class="glist" id="glist"></div></div>
 <div class="sheet" id="sheet"><div><div class="ph"><span id="sname"></span><button id="sdone">완료</button></div><div class="row" id="sacts"></div></div></div>
 <script>
@@ -282,7 +300,7 @@ function grid(){
  list.forEach(function(s){
   var b=document.createElement('button'),f=favs.indexOf(s.id)>=0,t=0,held=false;
   b.className='tile';b.setAttribute('data-id',s.id);
-  b.innerHTML='<span class="o">'+s.org+'</span><span class="n">'+s.name+'</span><span class="f">'+s.freq.toFixed(1)+(s.r===region?'':'<i> '+city(s)+'</i>')+((s.v||s.y)&&s.r===region?CAM:'')+'</span>'+'<span class="p"></span>'+(f?'<span class="s">★</span>':'');
+  b.innerHTML='<span class="o">'+s.org+'</span><span class="n">'+s.name+'</span><span class="f">'+s.freq.toFixed(1)+(s.r===region?'':'<i> '+city(s)+'</i>')+(s.r!==region?'':s.v?CAM:s.y?TUBE:'')+'</span>'+'<span class="p"></span>'+(f?'<span class="s">★</span>':'');
   b.addEventListener('pointerdown',function(){held=false;t=setTimeout(function(){held=true;edit(s)},700)});
   ['pointerup','pointercancel','pointerleave'].forEach(function(e){b.addEventListener(e,function(){clearTimeout(t)})});
   b.onclick=function(){if(held)return;optim=s.id;N.play(s.id);onState()};
@@ -291,6 +309,8 @@ function grid(){
 }
 var editing=null;
 var CAM='<svg class="cam" viewBox="0 0 24 18"><path d="M2 1h13a2 2 0 0 1 2 2v3l6-4v14l-6-4v3a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z"/></svg>';
+/* 카메라: 앱 안에서 보는 영상 / 재생 표시: 유튜브로 열림 */
+var TUBE='<svg class="cam" viewBox="0 0 24 18"><path fill-rule="evenodd" d="M4 0h16a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4zM9 4.5v9l7.5-4.5z"/></svg>';
 function edit(s){editing=s;$('sheet').className='sheet show';acts()}
 function acts(){
  var s=editing,i=favs.indexOf(s.id),n=favs.length,box=$('sacts');
@@ -319,11 +339,11 @@ function nowP(id){var l=progs(id),m=kst().m;return l?l.filter(function(p){return
 function ask(s){
  if(!s||!s.s)return;var g=G[s.id],k=kst(),t=Date.now();
  if(g&&nowP(s.id)&&g.d===k.d&&(k.m<300)===g.dawn)return;
- if(g&&t-g.at<(g.wait?3e4:6e5)&&!(g.p&&g.d!==k.d&&t-g.at>6e4)&&!(g.p&&/^tb/.test(s.s)&&t-g.at>6e4))return;
- G[s.id]={d:g?g.d:'',p:g?g.p:null,dawn:g?g.dawn:null,at:t,wait:1};N.guide(s.id);
+ if(g&&t-g.at<(g.wait?3e4:g.p?6e5:Math.min(6e5,6e4*Math.pow(2,(g.f||1)-1)))&&!(g.p&&g.d!==k.d&&t-g.at>6e4)&&!(g.p&&/^tb/.test(s.s)&&t-g.at>6e4))return;
+ G[s.id]={d:g?g.d:'',p:g?g.p:null,dawn:g?g.dawn:null,at:t,wait:1,f:g?g.f:0};N.guide(s.id);
 }
 function want(){ask(find(N.current()));var B=document.body.classList;if(B.contains('pn')&&(B.contains('big')||B.contains('roomy')))list.forEach(ask)}
-function onGuide(id,d,p){var g=G[id]||{};G[id]={d:p?d:g.d||'',p:p||g.p||null,dawn:kst().m<300,at:Date.now()};paint();if(openG===id)guide()}
+function onGuide(id,d,p){var g=G[id]||{};G[id]={d:p?d:g.d||'',p:p||g.p||null,dawn:kst().m<300,at:Date.now(),f:p?0:(g.f||0)+1};paint();if(openG===id)guide()}
 function paint(){
  var s=find(optim||N.current()),p=nowP(s.id);
  $('pt').textContent=p?p[2]+' ~'+hm(p[1]):'';
@@ -335,7 +355,7 @@ function guide(){
  l=l&&l.filter(function(p){return p[1]>Math.min(0,m-60)});
  if(l&&l.length)l.forEach(function(p){h+='<div class="gi'+(p[1]<=m?' past':p[0]<=m?' on':'')+'"><span>'+hm(p[0])+' ~ '+hm(p[1])+'</span><b>'+esc(p[2])+(p[3]?'<small>'+esc(p[3])+'</small>':'')+'</b></div>'});
  if(l&&l.length&&/^tb/.test(s.s))h+='<div class="ge">'+(/^tbn/.test(s.s)?'지금 방송만 알 수 있어요. 전체는 방송사 편성표를 눌러 주세요.':'지난 방송은 방송사 편성표에 있어요.')+'</div>';
- if(!h)h='<div class="ge">'+(s.s&&(!G[s.id]||G[s.id].wait)?'편성표를 받는 중이에요':s.g?'앱에서 볼 수 없는 채널이에요. 방송사 편성표를 눌러 주세요.':'편성표를 받지 못했어요')+'</div>';
+ if(!h)h='<div class="ge">'+(s.s&&(!G[s.id]||G[s.id].wait)?'편성표를 받는 중이에요':s.s?'지금은 편성표를 받지 못했어요. 잠시 뒤 다시 받아 볼게요.':'앱에서 볼 수 없는 채널이에요. 방송사 편성표를 눌러 주세요.')+'</div>';
  $('glist').innerHTML=h;var o=document.querySelector('.gi.on');if(o)o.scrollIntoView({block:'center'});
 }
 function onState(){
@@ -346,7 +366,7 @@ function onState(){
  $('freq').innerHTML=mhz(s.freq);$('name').textContent=org(s)+' '+s.name;
  var note=N.notice(),B=document.body.classList,vid=N.video()&&!!s.v;
  ask(s);paint();
- $('st').textContent=(note&&on?note:TXT[st]||st);$('freq').classList.toggle('nou',$('st').textContent.length>6||N.sleepLeft()>0);sleepUI();
+ $('st').textContent=(note&&st==='playing'?note:TXT[st]||st);$('freq').classList.toggle('nou',$('st').textContent.length>6||N.sleepLeft()>0);sleepUI();
  B.toggle('hasv',!!(s.v||s.y));B.toggle('noyt',!s.y);$('vb').textContent=s.v?'영상':'유튜브';
  $('vt').innerHTML='<b>'+s.freq.toFixed(1)+'</b>'+org(s)+' '+s.name+(st==='playing'?'':'<i>'+(TXT[st]||'')+'</i>');
  if(vid!==B.contains('video')){B.toggle('video',vid);place();if(!vid)tape()}
@@ -363,7 +383,7 @@ function place(){
  if(!v){N.box(0,0,0,0);return}
  var r=$('vbox').getBoundingClientRect();N.box(r.left,r.top,r.width,r.height);
 }
-/* 펼친 폴드·태블릿처럼 정사각형에 가깝고 넓은 화면. 차의 분할 화면과는 구분한다 */
+/* 정사각형에 가깝고 넓은 화면(폴더블·태블릿). 분할 화면과는 구분한다 */
 function roomy(){var w=innerWidth,h=innerHeight,r=w/h;document.body.classList.toggle('roomy',w>=520&&h>=520&&r>.7&&r<1.4&&!N.multi())}
 addEventListener('resize',function(){setTimeout(function(){roomy();place();tape();want()},80)});
 $('vb').onclick=function(){var s=find(N.current());if(s.v)N.cmd('video');else if(s.y)N.youtube(s.y)};
@@ -422,6 +442,8 @@ function turn(f,now){
  var a=D.f,t0=0;(function step(t){if(!t0)t0=t||performance.now();var p=Math.min(1,((t||t0)-t0)/600),e=1-Math.pow(1-p,3);D.f=a+(f-a)*e;tape();if(p<1)D.raf=requestAnimationFrame(step);else D.f=f})(0);
 }
 function near(f){return list.slice().sort(function(a,b){return Math.abs(a.freq-f)-Math.abs(b.freq-f)})[0]}
+/* 주파수가 같은 방송국이 겹치면 누를 때마다 번갈아 고른다 */
+function pick(f){var n=near(f),c=list.filter(function(s){return Math.abs(s.freq-n.freq)<.05}),i=c.map(function(s){return s.id}).indexOf(N.current());return i<0?n:c[(i+1)%c.length]}
 function at(e){var sh=shape(),x=e.clientX-$('dial').getBoundingClientRect().left;
  return sh.abs?87+(x-D.w*sh.abs)/(D.w*(1-2*sh.abs))*21.5:D.f+(x-D.w/2)*Math.max(6,Math.min(11,D.w/48))/D.w}
 var grab=null;
@@ -430,7 +452,7 @@ $('dial').addEventListener('pointerdown',function(e){$('dial').setPointerCapture
 $('dial').addEventListener('pointermove',function(e){if(!grab)return;var dx=e.clientX-grab.x;if(Math.abs(dx)>6)grab.moved=true;if(!grab.moved)return;
  var f=shape().abs?at(e):grab.f-dx*Math.max(6,Math.min(11,D.w/48))/D.w;f=Math.max(87.5,Math.min(108,f));turn(f,true);drag=near(f);peek()});
 $('dial').addEventListener('pointerup',function(e){if(!grab)return;
- if(!grab.moved)drag=near(at(e));
+ if(!grab.moved)drag=pick(at(e));
  var s=drag;grab=null;drag=null;if(s.id!==N.current()){optim=s.id;N.play(s.id)}onState()});
 $('dial').addEventListener('pointercancel',function(){grab=null;drag=null;onState()});
 /* 취침 예약 */
@@ -488,7 +510,7 @@ each('.rg',function(b){b.onclick=function(){$('regions').className='panel show'}
 $('shname').onclick=function(){$('settings').className='panel';$('shapes').className='panel show';shapes()};shapes();
 each('.sg',function(b){b.onclick=function(){$('settings').className='panel show'}});
 each('.cl',function(b){b.onclick=closePanel});
-$('pg').onclick=function(){openG=find(N.current()).id;ask(find(openG));guide();$('guide').className='panel show';var o=document.querySelector('.gi.on');if(o)o.scrollIntoView({block:'center'})};
+$('pg').onclick=function(){openG=find(N.current()).id;var q=G[openG];if(q&&!q.p&&!q.wait)q.at=0;ask(find(openG));guide();$('guide').className='panel show';var o=document.querySelector('.gi.on');if(o)o.scrollIntoView({block:'center'})};
 $('gw').onclick=function(){N.page(openG)};
 $('prev').onclick=function(){N.cmd('prev')};$('next').onclick=function(){N.cmd('next')};$('main').onclick=function(){N.cmd('toggle')};
 function clock(){var d=new Date(),h=d.getHours();$('clock').textContent=(h%12||12)+':'+('0'+d.getMinutes()).slice(-2)}

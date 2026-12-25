@@ -59,7 +59,9 @@ final class Station {
         try {
             c.setConnectTimeout(8000); c.setReadTimeout(8000);
             c.setRequestProperty("User-Agent", UA);
-            if (c.getResponseCode() >= 400) throw new OffAir();
+            int code = c.getResponseCode();
+            if (code == 404 || code == 410) throw new OffAir();
+            if (code >= 400) throw new IOException("HTTP " + code);   // 서버 문제는 '영상이 없는 시간'과 구분한다
         } finally { c.disconnect(); }
         return url;
     }

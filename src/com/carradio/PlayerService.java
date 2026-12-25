@@ -5,6 +5,7 @@ import android.content.*;
 import android.media.*;
 import android.media.session.*;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.*;
 import android.util.Log;
 import android.view.Surface;
@@ -30,6 +31,10 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private int gen, attempts;
     private boolean want;
     private boolean ducked;
+    private boolean focused;      // 소리 권한을 갖고 있는가 (안내 음성에 잠시 빌려준 동안에도 true)
+    static volatile boolean handoff;   // 사용자가 유튜브로 넘어갔다. 이때는 소리를 되찾지 않는다
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifi;
     private Object focusRequest;
 
     private final Runnable retry = new Runnable() { public void run() { if (want) connect(); } };
@@ -43,6 +48,10 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         try { all = Station.parse(Station.json(this)); } catch (Exception e) { throw new RuntimeException(e); }
         if (current.isEmpty()) current = Station.prefs(this).getString("last", all.get(0).id);
+        wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "carradio:play");
+        wake.setReferenceCounted(false);
+        wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "carradio:play");
+        wifi.setReferenceCounted(false);
         session = new MediaSession(this, TAG);
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new MediaSession.Callback() {
@@ -75,7 +84,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         if (on && station().video.isEmpty()) return;
         if (video == on && want) return;
         video = on; notice = "";
-        if (want) { attempts = 0; connect(); }   // 이미 재생 중이면 다른 앱(내비·유튜브)의 소리 권한을 뺏지 않는다
+        if (yielded) play(current);
+        else if (want) { attempts = 0; connect(); }   // 이미 재생 중이면 다른 앱(내비·유튜브)의 소리 권한을 뺏지 않는다
         else if (on) play(current);
         else set("stopped");
     }
@@ -108,10 +118,12 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         current = id;
         if (station().video.isEmpty()) video = false;
         Station.prefs(this).edit().putString("last", id).apply();
-        want = true; slept = false; attempts = 0; ducked = false; h.removeCallbacks(duckTick);
-        if (!requestFocus()) {
-            stopPlayback();
-            return;
+        want = true; slept = false; attempts = 0; handoff = false;
+        endYield();
+        if (!focused) {   // 이미 갖고 있으면 다시 요청하지 않는다. 안내 음성 중에 채널을 바꿔도 낮춘 음량이 유지된다
+            ducked = false; h.removeCallbacks(duckTick);
+            focused = requestFocus();
+            if (!focused) { stopPlayback(); return; }
         }
         connect();
     }
@@ -206,14 +218,43 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private void stopPlayback() {
         want = false; video = false; gen++;
         sleepAt = 0; h.removeCallbacks(sleepTick);
+        endYield();
         release();
         abandonFocus();
         set("stopped");
     }
 
+    /**
+     * 다른 앱이 소리를 완전히 가져갔을 때. 일부 내비는 짧은 안내에도 이렇게 요청하고, 그러면 시스템이 돌려주지 않는다.
+     * 잠시 멈추고 지켜보다가 짧은 소리가 끝나면 다시 틀고, 음악·영상처럼 길게 이어지면 완전히 멈춘다.
+     */
+    private boolean yielded, heard;
+    private int quiet, waited;
+    static final int LOOK = 500, QUIET = 1500, SHORT = 20000;
+
+    private void yieldSound() {
+        gen++;
+        release();
+        abandonFocus();
+        yielded = true; heard = false; quiet = waited = 0;
+        set("paused");
+        h.postDelayed(watch, 1000);   // 방금 멈춘 라디오의 끝소리를 다른 앱 소리로 잘못 보지 않게 조금 기다린다
+    }
+
+    private void endYield() { yielded = false; h.removeCallbacks(watch); }
+
+    private final Runnable watch = new Runnable() { public void run() {
+        if (!yielded) return;
+        waited += LOOK;
+        if (am.isMusicActive() || am.getMode() != AudioManager.MODE_NORMAL) { heard = true; quiet = 0; } else quiet += LOOK;
+        if (heard && quiet >= QUIET) play(current);
+        else if (waited >= SHORT) stopPlayback();
+        else h.postDelayed(this, LOOK);
+    }};
+
     @Override public void onAudioFocusChange(int f) {
         if (!want) return;
-        if (f == AudioManager.AUDIOFOCUS_LOSS) stopPlayback();
+        if (f == AudioManager.AUDIOFOCUS_LOSS) { focused = false; if (handoff) stopPlayback(); else yieldSound(); }
         // 내비 안내: 연결을 끊지 않고 설정한 만큼만 낮춘다. 통화 중에는 무음.
         else if (f == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) duck();
         else if (f == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) duck();
@@ -288,7 +329,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
     @SuppressWarnings("deprecation")
     private void abandonFocus() {
-        ducked = false; h.removeCallbacks(duckTick);
+        ducked = false; focused = false; h.removeCallbacks(duckTick);
         if (focusRequest != null) try {
             AudioManager.class.getMethod("abandonAudioFocusRequest", Class.forName("android.media.AudioFocusRequest")).invoke(am, focusRequest);
             return;
@@ -296,8 +337,24 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         am.abandonAudioFocus(this);
     }
 
+    /** 안내 문구는 소리가 나오기 시작하면 잠시 보여 주고 지운다. */
+    private final Runnable clearNotice = new Runnable() { public void run() {
+        notice = "";
+        Runnable l = listener;
+        if (l != null) l.run();
+    }};
+
+    /** 화면이 꺼진 동안에도 재연결과 취침 예약이 제때 돌게 한다. 20분쯤 계속 끊겨 있으면 배터리를 위해 놓는다. */
+    private void hold(boolean on) {
+        if (on == wake.isHeld()) return;
+        if (on) { wake.acquire(); wifi.acquire(); } else { wake.release(); wifi.release(); }
+    }
+
     private void set(String s) {
         status = s;
+        hold(want && attempts <= 40);
+        h.removeCallbacks(clearNotice);
+        if (s.equals("playing") && !notice.isEmpty()) h.postDelayed(clearNotice, 12000);
         Station st = station();
         String title = st.org + " " + st.name;
         int ps = s.equals("playing") ? PlaybackState.STATE_PLAYING : s.equals("stopped") ? PlaybackState.STATE_STOPPED
@@ -339,7 +396,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     @Override public void onDestroy() {
         self = null; video = false; sleepAt = 0; h.removeCallbacks(sleepTick);
         unregisterReceiver(noisy);
-        want = false; gen++; release();
+        want = false; gen++; endYield(); h.removeCallbacks(clearNotice); release(); hold(false);
         abandonFocus();
         session.release();
         status = "stopped";

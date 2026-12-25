@@ -62,6 +62,9 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(root);
+        IntentFilter power = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
+        power.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        registerReceiver(plug, power);
         web.loadUrl("file:///android_asset/index.html");
         PlayerService.listener = push;
         if (PlayerService.current.isEmpty()) PlayerService.current = Station.prefs(this).getString("last", "");
@@ -69,11 +72,17 @@ public class MainActivity extends Activity {
                 && "1".equals(Station.prefs(this).getString("autoplay", "1"))) send(PlayerService.PLAY, null);
     }
 
-    @Override protected void onResume() { super.onResume(); keepScreen(); }
+    @Override protected void onResume() { super.onResume(); PlayerService.handoff = false; keepScreen(); }
+
+    /** 충전기를 꽂거나 빼면 화면 켜 두기를 바로 바꾼다. */
+    private final BroadcastReceiver plug = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { web.postDelayed(new Runnable() { public void run() { if (!isDestroyed()) keepScreen(); } }, 1000); }
+    };
 
     @Override protected void onStop() { super.onStop(); PlayerService.leaveVideo(); }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(plug);
         if (PlayerService.listener == push) PlayerService.listener = null;
         web.destroy();
         super.onDestroy();
@@ -129,6 +138,7 @@ public class MainActivity extends Activity {
     private void openYoutube(String url) {
         if (!url.startsWith("https://www.youtube.com/")) return;
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        PlayerService.handoff = true;
         try { startActivity(new Intent(i).setPackage("com.google.android.youtube")); }
         catch (ActivityNotFoundException e) {
             try { startActivity(i); } catch (ActivityNotFoundException x) { android.widget.Toast.makeText(this, "유튜브 앱을 먼저 설치해 주세요", 1).show(); }

@@ -1,22 +1,48 @@
-# 카 라디오 (com.carradio) 2.0
+# 카 라디오
 
-차량용 AI박스와 폰에서 쓰는 개인용 인터넷 라디오 앱. 자세한 내용은 「카 라디오 앱 인수인계서」 참고.
+광고와 회원가입이 없는 안드로이드 라디오 앱입니다. 차량용 안드로이드 기기와 폰에서 쓸 수 있습니다.
 
-## 빌드 (Ubuntu 24.04에서 확인)
+## 기능
+- 수도권과 지방 18개 지역, 150개 채널
+- 주파수 다이얼(4가지 모양)과 큰 채널 버튼, 즐겨찾기 순서
+- 내비 안내 중 라디오 음량 조절(그대로 / 조금 줄임 / 많이 줄임 / 끄기)
+- 끊기면 스스로 다시 연결
+- 편성표와 지금 방송 중인 프로그램 이름
+- 보이는 라디오: 앱 안에서 보기 또는 유튜브로 열기
+- 취침 예약
+- 전체 화면, 분할 화면, 폰, 폴더블 화면에 맞춘 배치
+
+## 설치
+`apk/CarRadio-2.1.apk`를 기기에 내려받아 설치합니다. 안드로이드 6.0 이상이 필요합니다. 인터넷으로 듣는 앱이라 데이터를 씁니다.
+
+## 빌드 (Ubuntu 24.04)
     sudo apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java default-jdk
     bash build.sh            # 결과: out/CarRadio.apk
 
-새로 배포할 때는 AndroidManifest.xml의 versionCode를 1 올린다.
-
-## 서명 키
-release.jks가 바뀌면 기존 앱 위에 덮어 설치할 수 없다. 잃어버리지 말고, 공개하지 않는다.
+서명 키(`release.jks`)는 저장소에 없습니다. 없으면 새로 만들어지며, 다른 키로 서명한 앱은 기존 앱 위에 덮어 설치할 수 없습니다.
 
 ## 채널 수정
-stations_seoul.txt(수도권)와 gen_stations.py(지방·영상·유튜브·편성)를 고친 뒤
+`stations_seoul.txt`(수도권)와 `gen_stations.py`(지방·영상·유튜브·편성)를 고친 뒤
     python3 gen_stations.py  # assets/stations.json을 다시 만든다
 
-## 화면 시험 (playwright와 구글 크롬 필요, 이 폴더에서 실행)
-    python3 test/ui.py       # order, scroll, video, guide, shape, sleep, fold도 같은 방식
+## 시험
+    python3 test/ui.py       # 화면 시험. test의 다른 .py도 같은 방식 (playwright와 구글 크롬 필요)
+    python3 test/service/run.py   # 재생 서비스 시험 (안드로이드를 흉내 낸 모형 위에서 실행)
+
+## 알려진 한계
+- 방송사가 공식으로 제공하는 연동이 아니어서, 방송사가 주소를 바꾸면 해당 채널이 나오지 않을 수 있습니다.
+- EBS는 영상이 함께 오는 주소를 써서 소리만 들어도 데이터를 더 씁니다.
+- 채널에 따라 편성표는 방송사 페이지로만 볼 수 있습니다.
+
+방송 내용과 상표의 권리는 각 방송사에 있습니다.
+
+## 2.1에서 바뀐 점
+- 다른 앱이 소리를 완전히 가져갔다가 짧게 끝내면(20초 이내) 라디오가 다시 나옵니다.
+- 안내 음성 중에 채널을 바꿔도 낮춘 음량이 유지됩니다.
+- 화면이 꺼진 동안에도 재연결과 취침 예약이 제때 동작하도록 했습니다.
+- 연결 상태, 영상, 편성표 안내 문구가 실제 상황과 맞게 나옵니다. 편성표는 실패하면 1분 뒤부터 다시 받습니다.
+- 주파수가 같은 채널은 다이얼을 다시 누르면 번갈아 선택됩니다.
+- 버튼 테두리를 넣고, 좁은 화면의 글씨와 분할 화면의 다이얼을 키웠습니다.
 
 ## 참고한 공개 자료
 방송·편성 주소 형식: BSofDeath/radio.bsod.kr, shaterguy/OnRadio, blomdhal22/k-iradio(MIT), Kang-Jacob-GitLB/episodive (모두 GitHub)

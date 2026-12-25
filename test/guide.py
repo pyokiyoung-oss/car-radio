@@ -9,7 +9,7 @@ with sync_playwright() as p:
         pg.click('#pg'); assert pg.query_selector_all('.gi.on').__len__()==1; pg.screenshot(path=f'out/gl{w}x{h}.png')
         ov=pg.evaluate("[...document.querySelectorAll('#guide button,#guide .gi')].filter(e=>e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().right>innerWidth).map(e=>e.textContent)")
         pg.click('#gw'); assert pg.evaluate('Native._pg')=='kbscool'; assert pg.evaluate('closePanel()')
-        pg.evaluate("Native._c='mbcsfm';onState()"); pg.wait_for_timeout(60); assert pg.inner_text('#pt')==''; pg.click('#pg'); assert '방송사 편성표' in pg.inner_text('#glist'); pg.evaluate('closePanel()')
+        pg.evaluate("Native._c='mbcsfm';onState()"); pg.wait_for_timeout(60); assert pg.inner_text('#pt')==''; pg.click('#pg'); pg.wait_for_timeout(60); assert '받지 못했어요' in pg.inner_text('#glist'); pg.evaluate('closePanel()')
         pg.evaluate("document.getElementById('settings').className='panel show'"); q=pg.evaluate("[...document.querySelectorAll('#settings .opt')].every(e=>{let r=e.getBoundingClientRect();return r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1})"); pg.screenshot(path=f'out/set{w}x{h}.png')
         pg.click('#names button:has-text("숨김")'); assert not pg.evaluate("document.body.classList.contains('pn')")
         print(w,h,er,t,again,now,'겹침',fit,ov,q)
