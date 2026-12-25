@@ -1,0 +1,6 @@
+out/
+*.jks
+*.keystore
+*.zip
+__pycache__/
+CarRadio-test.apk
