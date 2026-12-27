@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="CarTheme" parent="@android:style/Theme.Material">
+    <item name="android:colorPrimary">#0e1518</item>
+    <item name="android:colorPrimaryDark">#0e1518</item>
+    <item name="android:colorAccent">#ff6a3d</item>
+  </style>
+</resources>

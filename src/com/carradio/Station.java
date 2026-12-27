@@ -10,7 +10,8 @@ import org.json.*;
 /** 방송국 목록과, 재생 직전에 실제 스트림 주소를 받아오는 부분. */
 final class Station {
     static final String UA = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
-    final String id, org, name, kind, src, video, guide, page;
+    final String id, org, name, kind, src, video, guide, page, region, freq;
+    final boolean everywhere;   // 지방에서도 보여 주는 전국 공통 채널
 
     /** 지금은 영상이 없는 시간. */
     static final class OffAir extends IOException { OffAir() { super("off air"); } }
@@ -18,6 +19,7 @@ final class Station {
     Station(JSONObject o) throws JSONException {
         id = o.getString("id"); org = o.getString("org"); name = o.getString("name");
         kind = o.getString("kind"); src = o.getString("src"); video = o.optString("v"); guide = o.optString("s"); page = o.optString("g");
+        region = o.getString("r"); freq = String.format(Locale.US, "%.1f", o.getDouble("freq")); everywhere = o.optInt("all") == 1;
     }
 
     static String json(Context c) {
@@ -34,13 +36,6 @@ final class Station {
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("radio", 0); }
-
-    /** 화면이 저장해 둔 표시 순서. 이전/다음은 이 순서대로 돈다. */
-    static List<Station> ordered(List<Station> all, String ids) {
-        List<Station> out = new ArrayList<Station>();
-        for (String f : ids.split(",")) for (Station s : all) if (s.id.equals(f)) out.add(s);
-        return out.isEmpty() ? all : out;
-    }
 
     static Station step(List<Station> list, String id, int d) {
         for (int i = 0; i < list.size(); i++)

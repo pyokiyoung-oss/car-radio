@@ -408,6 +408,7 @@ function guide(){
 }
 function onState(){
  if(drag)return;
+ if(!editing&&N.get('favs','')!==favs.join(',')){favs=N.get('favs','').split(',').filter(Boolean);grid()}   /* 차 화면에서 별을 눌렀다 */
  var st=N.status(),id=N.current();
  if(optim){if(optim===id)optim=null;else{id=optim;st='connecting'}}
  var s=find(id),on=st!=='stopped';
@@ -575,6 +576,7 @@ function skin(){
  [['b-','look'],['c-','corner'],['g-','back']].forEach(function(a){Object.keys(PART[a[1]][1]).forEach(function(v){B.toggle(a[0]+v,v===P[a[1]])})});
  Object.keys(PART.num[1]).forEach(function(v){$('freq').classList.toggle('n-'+v,v===P.num)});
  if(N.bars)N.bars(q.bg,q.lt);
+ N.set('art',[q.bg,q.fg,q.mu,q.pt,q.s2,q.t2].join(',').replace(/#/g,''));   /* 차 화면 그림의 색 (Art.java) */
 }
 var PLAY='<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
 function smp(){return'<div class="smp"><i>91.9</i><i class="a">89.1</i><i class="m">'+PLAY+'</i></div>'}

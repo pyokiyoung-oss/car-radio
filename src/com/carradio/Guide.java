@@ -215,6 +215,28 @@ final class Guide {
         return out;
     }
 
+    /** 오늘 편성표(JSON). 하루치는 파일로 두어 다시 열어도 데이터를 쓰지 않는다. 없으면 "null". */
+    static String today(android.content.Context c, Station s, long now) throws Exception {
+        if (s.guide.isEmpty()) return "null";
+        String day = ymd(kst(now), "");
+        boolean keep = !nowOnly(s.guide), dawn = minute(kst(now)) < 300;   // 새벽 5시에 편성표가 바뀐다
+        File dir = new File(c.getCacheDir(), "guide"), f = new File(dir, s.guide.replace(':', '_') + "_" + day + (dawn ? "a" : "b"));
+        if (keep && f.exists()) return Station.read(new FileInputStream(f));
+        List<Prog> l = load(s.guide, now, WEB);
+        if (l.isEmpty()) return "null";
+        String json = toJson(l);
+        if (keep) {
+            dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File o : old) if (!o.getName().contains("_" + day)) o.delete();
+            File tmp = File.createTempFile("g", ".tmp", c.getCacheDir());
+            FileOutputStream o = new FileOutputStream(tmp);
+            try { o.write(json.getBytes("UTF-8")); } finally { o.close(); }
+            tmp.renameTo(f);
+        }
+        return json;
+    }
+
     static String toJson(List<Prog> l) throws JSONException {
         JSONArray a = new JSONArray();
         for (Prog p : l) a.put(new JSONArray().put(p.s).put(p.e).put(p.t).put(p.h));

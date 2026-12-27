@@ -3,16 +3,18 @@ package com.carradio;
 import android.app.*;
 import android.content.*;
 import android.media.*;
+import android.media.browse.MediaBrowser;
 import android.media.session.*;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.*;
+import android.service.media.MediaBrowserService;
 import android.util.Log;
 import android.view.Surface;
 import java.util.*;
 
 /** 화면이 꺼지거나 내비로 넘어가도 계속 재생하는 서비스. 끊기면 스스로 다시 연결한다. */
-public class PlayerService extends Service implements AudioManager.OnAudioFocusChangeListener {
+public class PlayerService extends MediaBrowserService implements AudioManager.OnAudioFocusChangeListener {
     static final String SLEEP = "sleep", VIDEO = "video", AUDIO = "audio", PLAY = "play", STOP = "stop", TOGGLE = "toggle", NEXT = "next", PREV = "prev";
     static final String TAG = "CarRadio";
     static volatile String status = "stopped", current = "";
@@ -41,8 +43,6 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private final Runnable stalled = new Runnable() { public void run() { scheduleRetry("stalled"); } };
     private final Runnable settled = new Runnable() { public void run() { attempts = 0; } };
 
-    @Override public IBinder onBind(Intent i) { return null; }
-
     @Override public void onCreate() {
         super.onCreate();
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -56,14 +56,204 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { play(current); }
+            @Override public void onPlayFromMediaId(String id, Bundle x) { playItem(id); }
+            @Override public void onPlayFromSearch(String q, Bundle x) { search(q); }
             @Override public void onPause() { stopPlayback(); }
             @Override public void onStop() { stopPlayback(); }
+            @Override public void onSkipToQueueItem(long i) { if (i >= 0 && i < all.size()) play(all.get((int) i).id); }
+            @Override public void onCustomAction(String a, Bundle x) { if (FAV.equals(a)) toggleFav(); }
             @Override public void onSkipToNext() { step(1); }
             @Override public void onSkipToPrevious() { step(-1); }
         }, h);
         session.setActive(true);
+        setSessionToken(session.getSessionToken());
+        publish(status);
         self = this;
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+    }
+
+    // ── 안드로이드 오토 ─────────────────────────────
+    static final String ROOT = "root", HERE = "here", REGIONS = "regions", AREA = "r/", ITEM = "s/";
+    private String area = "";      // 안드로이드 오토에서 다른 지역 목록을 보고 골랐으면 그 지역. 이전/다음이 그 목록을 돈다
+    private boolean started;       // 화면이 연결만 한 상태(false)에서는 연결이 끊기면 서비스도 사라진다
+
+    /** 목록은 누구나 볼 수 있는 방송사 이름뿐이라 연결하는 앱을 가리지 않는다. */
+    @Override public BrowserRoot onGetRoot(String pkg, int uid, Bundle hints) {
+        Bundle x = style(GRID, GRID);
+        x.putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true);
+        x.putBoolean("android.media.browse.SEARCH_SUPPORTED", false);
+        return new BrowserRoot(ROOT, x);
+    }
+
+    static final int GRID = 2;   // 1 = 목록, 2 = 그림 격자
+
+    private static Bundle style(int folders, int channels) {
+        Bundle x = new Bundle();
+        x.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", folders);
+        x.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", channels);
+        return x;
+    }
+
+    /** 지금 방송 이름을 아직 모르면 잠깐(최대 1.5초) 받아 보고 보낸다. 늦으면 이름 없이 먼저 보여 준다. */
+    @Override public void onLoadChildren(final String parent, final Result<List<MediaBrowser.MediaItem>> r) {
+        List<Station> ask = new ArrayList<Station>();
+        for (Station s : stations(parent)) if (!OnAir.known(s)) ask.add(s);
+        if (ask.isEmpty()) { r.sendResult(children(parent)); return; }
+        r.detach();
+        final int[] left = {ask.size()};
+        final Runnable send = new Runnable() { public void run() {
+            h.removeCallbacks(this);
+            if (left[0] < 0) return;
+            left[0] = -1;
+            r.sendResult(children(parent));
+        }};
+        h.postDelayed(send, 1500);
+        for (final Station s : ask) POOL.execute(new Runnable() { public void run() {
+            OnAir.load(PlayerService.this, s);
+            h.post(new Runnable() { public void run() { if (left[0] > 0 && --left[0] == 0) send.run(); } });
+        }});
+    }
+
+    private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(6);
+
+    private String region() { return Station.prefs(this).getString("region", Catalog.HOME); }
+    private String favs() { return Station.prefs(this).getString("favs", ""); }
+    private String colors() { return Art.colors(Station.prefs(this).getString("art", "")); }
+    private List<Station> order() { return Catalog.order(all, favs(), region()); }
+
+    private List<Station> stations(String parent) {
+        return parent.equals(HERE) ? order()   // 폰 화면처럼 즐겨찾기 먼저, 그다음 내 지역
+                : parent.startsWith(AREA) ? Catalog.local(all, parent.substring(AREA.length())) : new ArrayList<Station>();
+    }
+
+    private List<MediaBrowser.MediaItem> children(String parent) {
+        List<MediaBrowser.MediaItem> out = new ArrayList<MediaBrowser.MediaItem>();
+        if (parent.equals(ROOT)) {
+            out.add(folder(HERE, region(), null, icon("tab_here"), null));
+            out.add(folder(REGIONS, "다른 지역", null, icon("tab_regions"), null));
+        } else if (parent.equals(REGIONS)) {
+            for (String n : Catalog.grouped(all)) if (!n.equals(region()))
+                out.add(folder(AREA + n, n, Catalog.local(all, n).size() + "개 채널", ArtProvider.uri(colors(), "r", n), Catalog.area(n)));
+        } else {
+            String from = parent.startsWith(AREA) ? parent.substring(AREA.length()) : "", in = from.isEmpty() ? region() : from;
+            boolean split = !parent.equals(HERE) && !in.equals(Catalog.HOME);
+            for (Station s : stations(parent)) out.add(new MediaBrowser.MediaItem(
+                    describe(from, s, split ? s.region.equals(in) ? in + " 채널" : "서울 채널" : null), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+        }
+        return out;
+    }
+
+    private static Uri icon(String name) { return Uri.parse("android.resource://com.carradio/drawable/" + name); }
+
+    private static MediaBrowser.MediaItem folder(String id, String title, String sub, Uri icon, String group) {
+        Bundle x = style(GRID, GRID);
+        if (group != null) x.putString(GROUP, group);
+        return new MediaBrowser.MediaItem(new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setIconUri(icon).setExtras(x).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    static final String GROUP = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT";
+
+    /** 그림에 주파수가 있으므로 아래 줄에는 지금 방송을 쓴다. 모르면 주파수. */
+    private MediaDescription describe(String from, Station s, String group) {
+        String on = OnAir.title(s), where = s.region.equals(from.isEmpty() ? region() : from) ? "" : Catalog.city(s) + " · ";
+        Bundle x = new Bundle();
+        if (group != null) x.putString(GROUP, group);
+        return new MediaDescription.Builder().setMediaId(ITEM + from + "/" + s.id).setTitle((from.isEmpty() && isFav(s.id) ? "★ " : "") + s.org + " " + s.name)
+                .setSubtitle(where + (on.isEmpty() ? s.freq + " MHz" : on)).setIconUri(ArtProvider.uri(colors(), "s", s.id)).setExtras(x).build();
+    }
+
+    // ── 재생 화면: 채널 목록 버튼, 즐겨찾기 별, 지금 방송 ──
+    private String queued = "";
+
+    /** 재생 화면에서 바로 여는 채널 목록. 이전/다음이 도는 순서와 같다. */
+    private void queue() {
+        List<Station> l = area.isEmpty() ? order() : Catalog.local(all, area);
+        StringBuilder key = new StringBuilder(area + colors() + favs());
+        for (Station s : l) key.append(s.id).append(OnAir.title(s)).append(' ');
+        if (queued.equals(key.toString())) return;
+        queued = key.toString();
+        List<MediaSession.QueueItem> q = new ArrayList<MediaSession.QueueItem>();
+        for (Station s : l) q.add(new MediaSession.QueueItem(describe(area, s, null), all.indexOf(s)));
+        session.setQueueTitle(area.isEmpty() ? "채널" : area + " 채널");
+        session.setQueue(q);
+    }
+
+    private boolean isFav(String id) { return Arrays.asList(favs().split(",")).contains(id); }
+
+    private void toggleFav() {
+        List<String> l = new ArrayList<String>();
+        for (Station s : Catalog.favs(all, favs())) l.add(s.id);
+        if (!l.remove(current)) l.add(current);
+        StringBuilder b = new StringBuilder();
+        for (String f : l) b.append(b.length() > 0 ? "," : "").append(f);
+        Station.prefs(this).edit().putString("favs", b.toString()).apply();
+        listsChanged();
+        Runnable r = listener;
+        if (r != null) r.run();   // 폰 화면이 열려 있으면 그쪽 별도 바뀐다
+    }
+
+    /** 듣는 동안 1분마다 프로그램이 바뀌었는지 본다. */
+    private final Runnable air = new Runnable() { public void run() {
+        h.removeCallbacks(this);
+        if (!want) return;
+        h.postDelayed(this, 60000);
+        final Station s = station();
+        if (OnAir.known(s)) { aired(); return; }
+        POOL.execute(new Runnable() { public void run() {
+            OnAir.load(PlayerService.this, s);
+            h.post(new Runnable() { public void run() { if (want && s.id.equals(current)) aired(); } });
+        }});
+    }};
+    private String airing = "";
+    private long slot;
+
+    private void aired() {
+        if (!OnAir.title(station()).equals(airing)) publish(status);
+        long now = System.currentTimeMillis() / 1800000;   // 프로그램이 바뀌는 정각과 30분에 목록도 새로 그린다
+        if (slot != 0 && slot != now) for (String k : new String[]{HERE, AREA + area}) notifyChildrenChanged(k);
+        slot = now;
+    }
+
+    private boolean known(String id) {
+        for (Station s : all) if (s.id.equals(id)) return true;
+        return false;
+    }
+
+    private void playItem(String media) {
+        int cut = media == null ? -1 : media.lastIndexOf('/');
+        if (cut < ITEM.length() || !media.startsWith(ITEM) || !known(media.substring(cut + 1))) return;
+        area = media.substring(ITEM.length(), cut);
+        play(media.substring(cut + 1));
+    }
+
+    private void search(String q) {
+        if (q == null || q.trim().isEmpty()) { play(current); return; }
+        List<Station> mine = order();
+        Station s = Catalog.search(mine, all, q);
+        if (s != null) { area = mine.contains(s) ? "" : s.region; play(s.id); }
+        else if (!want) session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_ERROR, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                .setErrorMessage("찾는 채널이 없어요").setActions(ACTIONS).build());
+    }
+
+    /** 즐겨찾기, 지역, 테마 색을 바꾸면 차 화면도 새로 그린다. */
+    static void listsChanged() {
+        final PlayerService p = self;
+        if (p != null) p.h.post(new Runnable() { public void run() {
+            if (self != p) return;
+            p.publish(status);
+            for (String k : new String[]{ROOT, HERE, REGIONS}) p.notifyChildrenChanged(k);
+        }});
+    }
+
+    /** 차 화면에서 틀면 서비스가 연결만 된 상태다. 연결이 끊겨도 이어지도록 정식으로 시작해 둔다. 바로 뒤에 startForeground를 불러야 한다. */
+    private void keepStarted() {
+        if (started) return;
+        Intent i = new Intent(this, PlayerService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) Context.class.getMethod("startForegroundService", Intent.class).invoke(this, i);
+            else startService(i);
+            started = true;
+        } catch (Exception e) { Log.w(TAG, "start", e); }
     }
 
     /** 이어폰이나 블루투스가 빠지면 폰 스피커로 크게 울리지 않게 멈춘다. */
@@ -91,8 +281,9 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     @Override public int onStartCommand(Intent i, int flags, int startId) {
+        started = true;
         String a = i == null ? null : i.getAction();
-        if (PLAY.equals(a)) { String id = i.getStringExtra("id"); play(id == null ? current : id); }
+        if (PLAY.equals(a)) { String id = i.getStringExtra("id"); if (id != null) area = ""; play(id != null && known(id) ? id : current); }
         else if (STOP.equals(a)) stopPlayback();
         else if (TOGGLE.equals(a)) { if (want) stopPlayback(); else play(current); }
         else if (SLEEP.equals(a)) setSleep(i.getIntExtra("min", 0));
@@ -109,7 +300,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void step(int d) {
-        play(Station.step(Station.ordered(all, Station.prefs(this).getString("order", "")), current, d).id);
+        List<Station> l = area.isEmpty() ? order() : Catalog.local(all, area);
+        play(Station.step(l, current, d).id);
     }
 
     @SuppressWarnings("deprecation")
@@ -355,19 +547,47 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         hold(want && attempts <= 40);
         h.removeCallbacks(clearNotice);
         if (s.equals("playing") && !notice.isEmpty()) h.postDelayed(clearNotice, 12000);
+        String title = publish(s);
+        if (want) { keepStarted(); startForeground(1, notification(title)); }
+        else stopForeground(true);
+        if (want) { h.removeCallbacks(air); h.post(air); }
+        Runnable l = listener;
+        if (l != null) l.run();
+    }
+
+    static final String FAV = "fav";
+    static final long ACTIONS = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM | PlaybackState.ACTION_PLAY_FROM_SEARCH;
+
+    private android.graphics.Bitmap art;
+    private String artKey = "";
+
+    /** 잠금 화면, 블루투스, 안드로이드 오토에 지금 상태를 알린다. */
+    private String publish(String s) {
         Station st = station();
         String title = st.org + " " + st.name;
         int ps = s.equals("playing") ? PlaybackState.STATE_PLAYING : s.equals("stopped") ? PlaybackState.STATE_STOPPED
                 : s.equals("paused") ? PlaybackState.STATE_PAUSED : PlaybackState.STATE_BUFFERING;
+        String media = ITEM + area + "/" + st.id, mhz = st.freq + " MHz";
+        boolean fav = isFav(st.id);
+        Bundle x = new Bundle();
+        x.putString("androidx.media.PlaybackStateCompat.Extras.KEY_MEDIA_ID", media);
         session.setPlaybackState(new PlaybackState.Builder().setState(ps, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
+                .setActions(ACTIONS).setActiveQueueItemId(all.indexOf(st)).setExtras(x)
+                .addCustomAction(new PlaybackState.CustomAction.Builder(FAV, fav ? "즐겨찾기 해제" : "즐겨찾기 추가", fav ? R.drawable.star_on : R.drawable.star_off).build()).build());
+        airing = OnAir.title(st);
+        String colors = colors(), key = st.id + colors;
+        if (!key.equals(artKey)) { art = Art.station(st, colors); artKey = key; }
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "카 라디오").build());
-        if (want) startForeground(1, notification(title));
-        else stopForeground(true);
-        Runnable l = listener;
-        if (l != null) l.run();
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, s.equals("offline") ? "연결 안 됨 · 재시도 중" : airing.isEmpty() ? mhz : airing)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, airing.isEmpty() ? "" : mhz)
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, media)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, ArtProvider.uri(colors, "s", st.id).toString())
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, -1).build());
+        queue();
+        return title;
     }
 
     private PendingIntent action(String a, int code) {
@@ -377,7 +597,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
     @SuppressWarnings("deprecation")
     private Notification notification(String title) {
-        Notification.Builder b = new Notification.Builder(this).setSmallIcon(R.drawable.note).setContentTitle(title)
+        Notification.Builder b = new Notification.Builder(this).setSmallIcon(R.drawable.note).setLargeIcon(art).setContentTitle(title)
                 .setContentText("카 라디오").setOngoing(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
                 .addAction(android.R.drawable.ic_media_previous, "이전", action(PREV, 1))
@@ -396,7 +616,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     @Override public void onDestroy() {
         self = null; video = false; sleepAt = 0; h.removeCallbacks(sleepTick);
         unregisterReceiver(noisy);
-        want = false; gen++; endYield(); h.removeCallbacks(clearNotice); release(); hold(false);
+        want = false; gen++; endYield(); h.removeCallbacks(clearNotice); h.removeCallbacks(air); release(); hold(false);
         abandonFocus();
         session.release();
         status = "stopped";

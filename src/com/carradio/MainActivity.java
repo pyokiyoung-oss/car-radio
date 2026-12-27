@@ -172,24 +172,7 @@ public class MainActivity extends Activity {
                 Station s = null;
                 for (Station x : Station.parse(Station.json(MainActivity.this))) if (x.id.equals(id)) s = x;
                 if (s != null && !s.guide.isEmpty()) {
-                    boolean keep = !Guide.nowOnly(s.guide), dawn = Guide.minute(Guide.kst(now)) < 300;   // 새벽 5시에 편성표가 바뀐다
-                    java.io.File dir = new java.io.File(getCacheDir(), "guide"), f = new java.io.File(dir, s.guide.replace(':', '_') + "_" + day + (dawn ? "a" : "b"));
-                    if (keep && f.exists()) json = Station.read(new java.io.FileInputStream(f));
-                    else {
-                        java.util.List<Guide.Prog> l = Guide.load(s.guide, now, Guide.WEB);
-                        if (!l.isEmpty()) {
-                            json = Guide.toJson(l);
-                            if (keep) {
-                                dir.mkdirs();
-                                java.io.File[] old = dir.listFiles();
-                                if (old != null) for (java.io.File o : old) if (!o.getName().contains("_" + day)) o.delete();
-                                java.io.File tmp = java.io.File.createTempFile("g", ".tmp", getCacheDir());
-                                java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
-                                try { o.write(json.getBytes("UTF-8")); } finally { o.close(); }
-                                tmp.renameTo(f);
-                            }
-                        }
-                    }
+                    json = Guide.today(MainActivity.this, s, now);
                 }
             } catch (Exception e) { android.util.Log.w(PlayerService.TAG, "guide " + id, e); }
             final String js = "window.onGuide&&onGuide(" + org.json.JSONObject.quote(id) + ",'" + day + "'," + json + ")";
@@ -213,7 +196,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean video() { return PlayerService.video; }
         @JavascriptInterface public String current() { return PlayerService.current; }
         @JavascriptInterface public String get(String k, String d) { return Station.prefs(MainActivity.this).getString(k, d); }
-        @JavascriptInterface public void set(String k, String v) { Station.prefs(MainActivity.this).edit().putString(k, v).apply(); }
+        @JavascriptInterface public void set(String k, String v) {
+            boolean same = v.equals(Station.prefs(MainActivity.this).getString(k, ""));
+            Station.prefs(MainActivity.this).edit().putString(k, v).apply();
+            if (!same && (k.equals("favs") || k.equals("region") || k.equals("art"))) PlayerService.listsChanged();
+        }
         @JavascriptInterface public void play(String id) { send(PlayerService.PLAY, id); }
         /** 다른 앱과 화면을 나눠 쓰는 중인가 (API 24의 isInMultiWindowMode, 리플렉션) */
         @JavascriptInterface public boolean multi() {
