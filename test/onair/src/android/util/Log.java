@@ -1,0 +1,1 @@
+package android.util;public class Log{public static java.util.List<String> l=new java.util.concurrent.CopyOnWriteArrayList<>();public static int w(String a,String b,Throwable t){l.add(b+" => "+t);return 0;}}

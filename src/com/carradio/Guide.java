@@ -130,7 +130,7 @@ final class Guide {
                 String t = net.fetch("https://www.ikbc.co.kr/schedule/fm?date=" + d, null);
                 Matcher m = Pattern.compile("<div class=\"date\">([\\d.]+)</div>").matcher(t);
                 int i = 0, at = -1;
-                while (m.find()) { if (m.group(1).equals(dd.substring(5).replace('-', '.'))) at = i; i++; }
+                while (m.find()) { if (m.group(1).endsWith(dd.substring(5).replace('-', '.'))) at = i; i++; }
                 String[] days = t.split("<div class=\"slide time_table\">");
                 if (at >= 0 && at + 1 < days.length) html(out, off, start, days[at + 1], "<div class=\"airtime\">\\s*([^<\\s]*)\\s*</div>[\\s\\S]*?<div class=\"text_box box1\">\\s*<div class=\"title\">([^<]*)</div>");
             } else if (k.equals("tbs")) {
@@ -225,15 +225,15 @@ final class Guide {
         List<Prog> l = load(s.guide, now, WEB);
         if (l.isEmpty()) return "null";
         String json = toJson(l);
-        if (keep) {
+        if (keep) try {   // 저장에 실패해도 받은 편성표는 보여 준다
             dir.mkdirs();
             File[] old = dir.listFiles();
             if (old != null) for (File o : old) if (!o.getName().contains("_" + day)) o.delete();
-            File tmp = File.createTempFile("g", ".tmp", c.getCacheDir());
+            File tmp = File.createTempFile("guide", ".tmp", c.getCacheDir());   // 앞 글자는 3자 이상이어야 한다
             FileOutputStream o = new FileOutputStream(tmp);
             try { o.write(json.getBytes("UTF-8")); } finally { o.close(); }
-            tmp.renameTo(f);
-        }
+            if (!tmp.renameTo(f)) tmp.delete();
+        } catch (Exception e) { android.util.Log.w(PlayerService.TAG, "guide save", e); }
         return json;
     }
 

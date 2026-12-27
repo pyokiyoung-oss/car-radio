@@ -1,0 +1,1 @@
+package android.content;import java.io.*;public class Context{public static class A{public InputStream open(String s)throws IOException{return new FileInputStream(System.getProperty("assets")+"/"+s);}}public A getAssets(){return new A();}public File dir;public File getCacheDir(){return dir;}public SharedPreferences getSharedPreferences(String s,int i){return null;}}
